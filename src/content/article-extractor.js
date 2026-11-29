@@ -234,8 +234,16 @@
 		document.querySelectorAll('h1, h2, h3').forEach((el) => {
 			if ((el.textContent || '').trim().length >= 2) srcHeadings++;
 		});
+		// 覆盖率兜底（参考 web-clipper 的产出比思路）：Readability 产出远小于整页
+		// 可视文本时（如 cookie 墙/SPA 壳/误删严重的页面），降级为全量收集。
+		// 实测正常文章页产出比 0.69–0.93，异常页 <0.15，阈值取 0.2 安全。
+		const pageTextLen = ((document.body && document.body.innerText) || '').replace(/\s+/g, '').length;
+		const rdTextLen = blocks
+			.filter((b) => b.type !== 'img')
+			.reduce((sum, b) => sum + b.html.replace(/<[^>]*>/g, '').replace(/\s+/g, '').length, 0);
+		const lowCoverage = pageTextLen > 1000 && rdTextLen / pageTextLen < 0.2;
 		let fbError = null;
-		if (srcHeadings >= 6 && headingBlocks <= 2) {
+		if ((srcHeadings >= 6 && headingBlocks <= 2) || lowCoverage) {
 			method = 'fallback';
 			try {
 				// 注意：Readability.parse 会原地掏空传入文档（剥掉全部标题），
