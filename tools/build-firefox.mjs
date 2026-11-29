@@ -92,6 +92,8 @@ async function main() {
 		}
 		await cp(source, path.join(STAGE, item), { recursive: true });
 	}
+	// 源文件不进分发包（图标原图/master 只存 git 仓库）
+	await rm(path.join(STAGE, 'assets/icons/source'), { recursive: true, force: true });
 	await cp(
 		path.join(ROOT, 'manifest.firefox.json'),
 		path.join(STAGE, 'manifest.json'),

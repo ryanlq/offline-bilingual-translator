@@ -178,6 +178,9 @@ async function main() {
 		await cp(source, path.join(STAGE, item), { recursive: true });
 	}
 
+	// 源文件不进分发包（图标原图/master 只存 git 仓库）
+	await rm(path.join(STAGE, 'assets/icons/source'), { recursive: true, force: true });
+
 	console.log('· 压缩…');
 	const entryCount = await writeZip(STAGE, zipPath);
 	console.log(`  ${entryCount} 个条目（正斜杠路径）`);
