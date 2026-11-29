@@ -175,16 +175,73 @@
 				if (linkLen / allLen >= 0.85) list.remove();
 			});
 		}
-		const paragraphs = OBT.collectParagraphs({ rootDoc: rootDoc || null });
+		// includeCode：阅读模式需要代码块（翻译链路默认跳过）
+		const paragraphs = OBT.collectParagraphs({ rootDoc: rootDoc || null, includeCode: true });
 		return paragraphs.map(({ element }) => {
 			const tag = element.tagName.toLowerCase();
 			const html = OBT.__collectHtml(element);
-			return {
-				type: /^h[1-6]$/.test(tag) ? 'h' : 'p',
-				html,
-				level: /^h[1-6]$/.test(tag) ? Number(tag[1]) : 0,
-			};
+			if (/^h[1-6]$/.test(tag)) {
+				return { type: 'h', html, level: Number(tag[1]) };
+			}
+			// 代码块：pre 标签，或代码密集容器（新版文档站用 div>code 渲染代码，无 pre
+			// 元素——按 code 文本占比识别，让阅读模式按代码样式渲染）。
+			// html 用 textContent：collectHtml 会折叠空白，代码缩进与换行不能丢
+			if (tag === 'pre' || codeDensity(element) > 0.6) {
+				const raw = ((element.innerText || element.textContent || '') + '\n').slice(0, 20000);
+				return { type: 'pre', html: raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), level: 0 };
+			}
+			return { type: 'p', html, level: 0 };
 		});
+	}
+
+	// 块内 code 文本占比（代码密集检测）
+	function codeDensity(el) {
+		const text = (el.textContent || '').replace(/\s+/g, '');
+		if (text.length < 40) return 0;
+		let codeLen = 0;
+		el.querySelectorAll('code').forEach((c) => {
+			codeLen += (c.textContent || '').replace(/\s+/g, '').length;
+		});
+		return codeLen / text.length;
+	}
+
+	// docs 轨：文档页不经过 Readability，直接在主内容容器上做叶子块收集。
+	// 文档页正文特征明确（main/article 容器 + 标题/段落/代码交替），容器收集
+	// 结构零丢失；Readability 反而可能丢代码块（如 MDN 的 div>code 代码）。
+	// 产出不足时返回 null，由调用方落回 Readability 文章轨。
+	function tryDocsTrack() {
+		try {
+			const root = document.querySelector('main') || document.querySelector('article') || document.querySelector('[role="main"]');
+			if (!root) return null;
+			const clone = root.cloneNode(true);
+			// harvestFallback 需要有 body 的 Document：把容器挂进独立文档再收集（可复用其降噪）
+			const wrap = new DOMParser().parseFromString('<body></body>', 'text/html');
+			wrap.body.appendChild(clone);
+			const blocks = harvestFallback(wrap);
+			const textBlocks = blocks.filter((b) => b.type !== 'img');
+			const hasBody = textBlocks.some((b) => b.html.replace(/<[^>]*>/g, '').length > 80);
+			// 验证：块数足够且有正文长块才算成功
+			if (textBlocks.length >= 5 && hasBody) {
+				const textLength = textBlocks.reduce((sum, b) => sum + b.html.replace(/<[^>]*>/g, '').length, 0);
+				return {
+					ok: true,
+					data: {
+						title: document.title || '未命名页面',
+						byline: '',
+						siteName: document.location.hostname,
+						sourceUrl: document.location.href,
+						lang: document.documentElement.lang || '',
+						method: 'docs',
+						capturedAt: Date.now(),
+						blocks,
+						textLength,
+					},
+				};
+			}
+		} catch {
+			// docs 轨失败：落回文章轨
+		}
+		return null;
 	}
 
 	/**
@@ -194,6 +251,27 @@
 	OBT.extractArticle = function () {
 		let parsed = null;
 		let method = 'readability';
+
+		// ===== Extraction Router =====
+		// docs 轨：文档页特征（main/article 容器内 pre 元素或代码密集块 ≥ 2）
+		// 直接容器收集，保住代码块结构（Readability 会把 div>code 代码块漏掉）
+		try {
+			const root = document.querySelector('main') || document.querySelector('article') || document.querySelector('[role="main"]');
+			if (root) {
+				const codeSignals = root.querySelectorAll('pre').length;
+				let dense = 0;
+				root.querySelectorAll('div, section').forEach((d) => {
+					if (d.closest('pre') || dense > 8) return;
+					if (codeDensity(d) > 0.6) dense++;
+				});
+				if (codeSignals + dense >= 2) {
+					const docsResult = tryDocsTrack();
+					if (docsResult) return docsResult;
+				}
+			}
+		} catch {
+			// 分类失败：走文章轨
+		}
 
 		try {
 			// 克隆文档：避免 Readability 改动真实 DOM；顺带剥离本扩展注入的译文宿主。

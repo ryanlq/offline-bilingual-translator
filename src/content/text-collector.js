@@ -34,6 +34,9 @@
 		'source', 'track', 'map', 'area', 'slot', 'head', 'meta', 'link', 'title',
 	]);
 
+	/** 代码类标签（翻译链路跳过；阅读模式提取时由 includeCode 放行） */
+	const CODE_TAGS = new Set(['code', 'pre', 'kbd', 'samp']);
+
 	/** 元素是否可见 */
 	function isVisible(element) {
 		if (element instanceof HTMLElement && element.hidden) return false;
@@ -70,14 +73,14 @@
 	/**
 	 * 提取元素的可见文本（拼接直接文本与内联子元素文本）
 	 */
-	function collectText(element) {
+	function collectText(element, includeCode) {
 		let text = '';
 		for (const node of element.childNodes) {
 			if (node.nodeType === Node.TEXT_NODE) {
 				text += node.nodeValue;
 			} else if (node.nodeType === Node.ELEMENT_NODE) {
 				const tag = node.tagName.toLowerCase();
-				if (SKIP_TAGS.has(tag)) continue;
+				if (SKIP_TAGS.has(tag) && !(includeCode && CODE_TAGS.has(tag))) continue;
 				// 图片说明文字是正文的一部分（p/figure 内的 img 很常见）：
 				// img 本身无文本子节点，把 alt 拼进段落文本
 				if (tag === 'img') {
@@ -90,7 +93,7 @@
 				if (display === 'none' || display === 'block' || display === 'flex' || display === 'grid') {
 					continue;
 				}
-				text += collectText(node);
+				text += collectText(node, includeCode);
 			}
 		}
 		return text;
@@ -106,7 +109,7 @@
 			.replace(/>/g, '&gt;');
 	}
 
-	function collectHtml(element) {
+	function collectHtml(element, includeCode) {
 		const parts = [];
 		const walk = (node) => {
 			for (const child of node.childNodes) {
@@ -116,7 +119,7 @@
 				}
 				if (child.nodeType !== Node.ELEMENT_NODE) continue;
 				const tag = child.tagName.toLowerCase();
-				if (SKIP_TAGS.has(tag)) continue;
+				if (SKIP_TAGS.has(tag) && !(includeCode && CODE_TAGS.has(tag))) continue;
 				// img alt 是正文的一部分（与 collectText 口径一致）
 				if (tag === 'img') {
 					const alt = (child.getAttribute('alt') || '').trim();
@@ -155,29 +158,39 @@
 	 * @param {{excludeSelectors?: string[], minLength?: number, roots?: Element[]|null, rootDoc?: Document|null}} options
 	 *   roots: 增量模式——只从这些变化子树找（MutationObserver 用）；缺省时全文档扫描。
 	 *   rootDoc: 在指定文档（如阅读模式用的干净克隆文档）上收集，缺省当前文档。
+	 *   includeCode: 放行代码块（pre/code/kbd/samp）——阅读模式提取用；翻译链路默认跳过。
 	 * @returns {{element: Element, text: string}[]}
 	 */
 	OBT.collectParagraphs = function (options = {}) {
-		const { excludeSelectors = [], minLength = 4, roots = null, rootDoc = null } = options;
+		const { excludeSelectors = [], minLength = 4, roots = null, rootDoc = null, includeCode = false } = options;
 		const results = [];
 
 		const consider = (element) => {
 			if (element.hasAttribute('data-obt-original')) return; // 已处理
 			// 译文宿主绝不能再当原文收集，否则会自我翻译
 			if (element.hasAttribute('data-obt-host') || element.closest('[data-obt-host]')) return;
-			const text = collectText(element).replace(/\s+/g, ' ').trim();
+			const text = collectText(element, includeCode).replace(/\s+/g, ' ').trim();
 			if (!isMeaningful(text, minLength)) return;
 			results.push({ element, text });
 		};
 
 		const handleElement = (element) => {
-			if (SKIP_TAGS.has(element.tagName.toLowerCase())) return;
-			if (element.closest('pre, code, [contenteditable="true"]')) return;
+			const tag = element.tagName.toLowerCase();
+			// includeCode：阅读模式提取放行代码块（翻译链路默认跳过，代码不翻）
+			if (SKIP_TAGS.has(tag) && !(includeCode && CODE_TAGS.has(tag))) return;
+			if (element.closest(includeCode ? '[contenteditable="true"]' : 'pre, code, [contenteditable="true"]')) return;
 			if (isExcluded(element, excludeSelectors)) return;
 			if (!isVisible(element)) return;
 
 			// open shadow root 中的内容同样收集（closed 无法穿透）
 			if (element.shadowRoot) walk(element.shadowRoot);
+
+			// includeCode 时 pre 永远整块收集：React 等框架的水合占位 pre 内部
+			// 每行代码是一个 block 级 span，若按常规容器逻辑会逐行拆散成段落
+			if (includeCode && tag === 'pre') {
+				consider(element);
+				return;
+			}
 
 			const display = displayMode(element);
 
