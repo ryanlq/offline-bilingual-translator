@@ -153,6 +153,18 @@ body {
 .toc-item.lv3 { padding-left: 20px; }
 .toc-item.lv4, .toc-item.lv5, .toc-item.lv6 { padding-left: 28px; }
 
+/* 目录跳转/搜索命中时目标块的高亮闪烁 */
+.toc-hit, .search-hit {
+	outline: 2px solid var(--accent);
+	outline-offset: 4px;
+	border-radius: 3px;
+	animation: toc-flash 1.6s ease-out;
+}
+@keyframes toc-flash {
+	0% { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+	100% { background: transparent; }
+}
+
 .set-row {
 	display: flex;
 	align-items: center;

@@ -587,8 +587,16 @@ function buildToc() {
 		el.id = `sec-${n}`;
 		const btn = document.createElement('button');
 		btn.className = `toc-item lv${level}`;
-		btn.textContent = (el.querySelector('.orig') || el).textContent.replace(/\s+/g, ' ').trim().slice(0, 40) || `标题 ${n}`;
-		btn.addEventListener('click', () => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+		const label = (el.querySelector('.orig') || el).textContent.replace(/\s+/g, ' ').trim().slice(0, 40) || `标题 ${n}`;
+		btn.textContent = label;
+		btn.addEventListener('click', () => {
+			// 注意：columns 模式下 .pair 是 display:contents（无盒），
+			// scrollIntoView 对无盒元素不生效——必须滚到有盒子的子元素
+			const target = el.querySelector('.orig') || el;
+			target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+			target.classList.add('toc-hit');
+			setTimeout(() => target.classList.remove('toc-hit'), 1600);
+		});
 		list.appendChild(btn);
 	}
 	if (!n) list.textContent = '（本文无标题结构）';
