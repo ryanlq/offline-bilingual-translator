@@ -51,7 +51,6 @@
   "https://firefox.settings.services.mozilla.com/*",
   "https://tessdata.projectnaptha.com/*",
   "<all_urls>",
-  "http://localhost:8765/*",
   "https://modelscope.cn/*",
   "https://cdn-lfs-cn-1.modelscope.cn/*",
   "https://huggingface.co/*",
