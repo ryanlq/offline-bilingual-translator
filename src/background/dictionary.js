@@ -1,7 +1,7 @@
 /**
  * 词典包（ECDICT 精简版）管理：按需下载 + IndexedDB 缓存 + 点词查询
  *
- * 数据：glossaries/dict/ecdict-lite.json.gz（gzip JSON，57447 词条，约 2MB）
+ * 数据：glossaries/dict/ecdict-lite.dictbin（gzip JSON，57447 词条，约 2MB）
  * 下载：用户在设置页主动开启后拉取，存入 IndexedDB（与语言包同库）
  * 查询：word → { phonetic, translation, pos }
  */
@@ -29,7 +29,7 @@ export function dictDelete() {
 /** 启用词典：读取随扩展分发的 gzip 词库，解压后存入 IndexedDB（零网络依赖） */
 export async function dictDownload(streamId = 'dict-pack') {
 	try {
-		const url = chrome.runtime.getURL('glossaries/dict/ecdict-lite.json.gz');
+		const url = chrome.runtime.getURL('glossaries/dict/ecdict-lite.dictbin');
 		const response = await fetch(url);
 		if (!response.ok) throw new Error(`读取词典资源失败 HTTP ${response.status}`);
 		const buf = new Uint8Array(await response.arrayBuffer());
@@ -40,7 +40,7 @@ export async function dictDownload(streamId = 'dict-pack') {
 		await putFileRecord({
 			direction: DICT_KEY.direction,
 			part: DICT_KEY.part,
-			name: 'ecdict-lite.json.gz',
+			name: 'ecdict-lite.dictbin',
 			sha256: '',
 			size: buf.byteLength,
 			buffer: buf,
