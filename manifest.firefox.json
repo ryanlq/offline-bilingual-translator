@@ -100,6 +100,5 @@
  "web_accessible_resources": [
   "vendor/bergamot/*",
   "vendor/tesseract/*"
- ],
- "host_permissions": []
+ ]
 }

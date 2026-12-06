@@ -122,7 +122,12 @@
 			if (!this.enabled) return;
 
 			const selection = window.getSelection();
-			const text = selection?.toString().replace(/\s+/g, ' ').trim();
+			// 保留换行（只折水平空白）：多行选区原文结构完整送进引擎，
+			// 译文换行由 showResult 按原文行结构兜底还原（引擎可能吃掉换行）
+			const text = selection?.toString()
+				.replace(/[ \t\f\r]+/g, ' ')
+				.replace(/ *\n[ \t]*\n*/g, '\n')
+				.trim();
 			if (!selection || selection.isCollapsed || !text) return;
 			if (text.length < 2 || text.length > 2000) return;
 
@@ -400,8 +405,33 @@
 		showResult(originalHtml, translation, x, y) {
 			this.ensureContainer();
 			this._fill(this.originalContent, originalHtml ?? '');
-			this._fill(this.translationContent, OBT.sanitizeTranslationHtml(String(translation ?? '')));
+			this._fill(this.translationContent, OBT.sanitizeTranslationHtml(String(this.restoreLineBreaks(originalHtml, translation) ?? '')));
 			this.place(x, y);
+		}
+
+		/**
+		 * 译文换行还原：原文选区多行而译文被引擎压成单行时，
+		 * 按原文行数把译文句子均分回各行（引擎保留换行时原样返回）。
+		 * 句子级分配避免断在句中间；均分比例与原文行长无关，够用即可。
+		 */
+		restoreLineBreaks(originalHtml, translation) {
+			if (!translation) return translation;
+			const src = String(originalHtml ?? '').replace(/<[^>]*>/g, '');
+			const lines = src.split('\n').map((l) => l.trim()).filter((l) => l.length);
+			if (lines.length < 2 || translation.includes('\n')) return translation;
+			const sentences = String(translation)
+				.match(/[^.!?。！？；]+[.!?。！？；]["')\]」』"]*/g)
+				?.filter((s) => s.trim()) ?? [];
+			if (sentences.length < 2) return translation;
+			const total = sentences.length;
+			const out = [];
+			for (let i = 0; i < lines.length; i++) {
+				const from = Math.floor((i * total) / lines.length);
+				const to = Math.floor(((i + 1) * total) / lines.length);
+				const group = sentences.slice(from, to).join('');
+				if (group.trim()) out.push(group); // 空组丢弃（原文行多于句子时无可还原）
+			}
+			return out.join('\n');
 		}
 
 		/** 定位：水平钳制在视口内，垂直保证弹窗完整可见 */
