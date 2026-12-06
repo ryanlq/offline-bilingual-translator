@@ -360,6 +360,12 @@ body[data-style='columns'] #content {
 
 body[data-style='columns'] .pair { display: contents; }
 
+/* 列表边距重置：文章列表保留原标签，但阅读视图不需要 UA 默认
+   1em 上下边距（块间距已由块容器控制，li 自带边距会撑出大空行） */
+#content ul, #content ol { margin: 0; padding-left: 1.6em; }
+#content li { margin: 0; }
+#content li > ul, #content li > ol { margin-top: 0.6em; }
+
 /* 非逐句模式隐藏逐句行容器（否则与原文/译文面板重复渲染） */
 body:not([data-style='sentence']) .pair .sentences { display: none; }
 

@@ -189,7 +189,7 @@
 					html: Boolean(selHtml),
 					signals: OBT.collectSignals(),
 				});
-				this.showResult(originalContent, translated ?? '', x, y);
+				this.showResult(originalContent, selHtml ?? text, translated ?? '', x, y);
 			} catch (err) {
 				// html 模式异常（罕见）：退回纯文本重试一次
 				if (selHtml) {
@@ -199,14 +199,14 @@
 							from: direction.from,
 							to: direction.to,
 						});
-						this.showResult(text, translated ?? '', x, y);
+						this.showResult(text, text, translated ?? '', x, y);
 						return;
 					} catch (err2) {
-						this.showResult(text, `⚠ ${err2.message}`, x, y);
+						this.showResult(text, text, `⚠ ${err2.message}`, x, y);
 						return;
 					}
 				}
-				this.showResult(text, `⚠ ${err.message}`, x, y);
+				this.showResult(text, text, `⚠ ${err.message}`, x, y);
 			}
 		}
 
@@ -262,6 +262,9 @@
 						user-select: none;
 					}
 					.content { line-height: 1.75; overflow-wrap: break-word; white-space: pre-wrap; letter-spacing: 0.015em; }
+				/* 防御性重置：列表标签若经净化进入弹窗，UA 默认 1em 边距会撑出大空行 */
+				.content ul, .content ol { margin: 0; padding-left: 1.6em; }
+				.content li { margin: 0; }
 					.original .content { color: var(--sp-orig); font-size: 13px; }
 					.translation .content { color: var(--sp-tran); font-size: 14px; }
 					.content a { color: inherit; text-decoration: underline; }
@@ -402,10 +405,10 @@
 			this.place(x, y);
 		}
 
-		showResult(originalHtml, translation, x, y) {
+		showResult(paneContent, srcHtml, translation, x, y) {
 			this.ensureContainer();
-			this._fill(this.originalContent, originalHtml ?? '');
-			this._fill(this.translationContent, OBT.sanitizeTranslationHtml(String(this.restoreLineBreaks(originalHtml, translation) ?? '')));
+			this._fill(this.originalContent, paneContent);
+			this._fill(this.translationContent, OBT.sanitizeTranslationHtml(String(this.restoreLineBreaks(srcHtml, translation) ?? '')));
 			this.place(x, y);
 		}
 
