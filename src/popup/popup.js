@@ -125,16 +125,40 @@ async function downloadModel(key, row) {
 
 /* ---------------- 交互 ---------------- */
 
-document.getElementById('toggle-btn').addEventListener('click', async () => {
+
+const toggleBtn = document.getElementById('toggle-btn');
+
+/** 状态按钮：文案随当前页翻译状态切换（静态「开/关」文案分不清状态） */
+async function refreshToggleState() {
+	const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+	if (!tab?.id) return;
+	try {
+		const state = await chrome.tabs.sendMessage(tab.id, { type: 'command:getPageState' });
+		applyToggleState(Boolean(state?.running));
+	} catch {
+		applyToggleState(false); // 页面不可达（内置页等）按关闭态显示
+	}
+}
+
+function applyToggleState(running) {
+	toggleBtn.textContent = running ? '✅ 对照翻译已开启 · 点击关闭本页' : '🌐 开启页内对照翻译（原文页注入译文）';
+	toggleBtn.classList.toggle('on', running);
+	toggleBtn.title = running ? '关闭当前页的译文注入' : '在当前页每个段落下方注入译文（KISS 式双语对照）';
+}
+
+toggleBtn.addEventListener('click', async () => {
 	const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 	if (!tab?.id) return;
 	try {
 		await chrome.tabs.sendMessage(tab.id, { type: 'command:togglePageTranslation' });
-		window.close();
+		applyToggleState(true);
+		setTimeout(() => window.close(), 400); // 让状态切换可见后再关
 	} catch (err) {
 		showError('无法连接页面（浏览器内置页或刚打开的页面不支持）。');
 	}
 });
+
+refreshToggleState();
 
 function openOptions() {
 	chrome.runtime.openOptionsPage();

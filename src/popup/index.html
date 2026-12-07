@@ -42,6 +42,9 @@
 				cursor: pointer;
 			}
 			.btn:hover { opacity: 0.92; }
+			.btn.on {
+				background: #1e8e3e; /* 已开启：绿色与蓝色主按钮区分状态 */
+			}
 			.btn.secondary {
 				background: #f1f3f4;
 				color: var(--text);
@@ -162,7 +165,7 @@
 			<span class="badge">零网络请求</span>
 		</h1>
 
-		<button id="toggle-btn" class="btn">🌐 页内对照翻译（原文页注入译文）</button>
+		<button id="toggle-btn" class="btn">🌐 开启页内对照翻译（原文页注入译文）</button>
 		<button id="reader-btn" class="btn secondary">📖 阅读模式（新标签纯净阅读）</button>
 		<div class="error" id="error"></div>
 

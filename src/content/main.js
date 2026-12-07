@@ -93,7 +93,12 @@
 				sendResponse({ ok: true });
 				return true;
 
-			case 'command:translateSelection':
+	
+		case 'command:getPageState':
+			sendResponse({ running: pageTranslator?.isRun() ?? false });
+			return true;
+
+		case 'command:translateSelection':
 				// 右键菜单入口：直接翻译当前选区（不依赖 mouseup 事件）
 				selectTranslator?.translateSelection();
 				sendResponse({ ok: true });
