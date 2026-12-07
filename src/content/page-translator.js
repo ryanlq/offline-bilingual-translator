@@ -42,6 +42,8 @@
 			this.direction = direction;
 			this.settings = settings;
 			this.running = true;
+			// auto 模式才做正文语言自愈（显式方向尊重用户选择）
+			this.autoDirection = settings.translateDirection === 'auto';
 
 			this.injector.updateStyle({
 				fontSize: settings.fontSize,
@@ -54,6 +56,29 @@
 			const paragraphs = OBT.collectParagraphs({
 				excludeSelectors: settings.excludeSelectors,
 			});
+
+			// 方向自愈（auto 模式）：页面声明语言与正文实际语言矛盾时
+			// （如 bbcasia.com 声明 zh-CN 但正文是英文），按段落文本多数投票
+			// 翻转方向——否则英文正文被 zh→en 模型重翻成英文（用户看到英文-英文）
+			if (this.autoDirection) {
+				const vote = { zh: 0, en: 0 };
+				let sampled = 0;
+				for (const el of paragraphs) {
+					if (sampled >= 40) break;
+					const t = (el.textContent || '').trim();
+					if (!t || t.length < 4) continue;
+					const lang = OBT.detectTextLang(t);
+					if (lang === 'zh' || lang === 'en') { vote[lang]++; sampled++; }
+				}
+				if (sampled >= 8) {
+					const majority = vote.zh > vote.en ? 'zh' : 'en';
+					if (majority !== this.direction.from) {
+						this.direction = majority === 'zh'
+							? { from: 'zh', to: 'en' }
+							: { from: 'en', to: 'zh' };
+					}
+				}
+			}
 
 			// 懒加载：进入视口才请求翻译
 			this.observer = new IntersectionObserver(

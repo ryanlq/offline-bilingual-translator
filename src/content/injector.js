@@ -84,8 +84,35 @@
 			const target = root.querySelector('.obt-translation');
 			if (!target) return;
 			target.style.fontSize = `${this.style.fontSize}px`;
-			target.style.color = this.style.textColor;
+			// 深色页面自适应：译文默认近黑（#060606）在深色背景上不可见——
+			// 采样宿主祖先链背景亮度，深色时改用浅灰（用户显式自定义过颜色则尊重）
+			target.style.color = this._adaptiveTextColor(host);
 			target.style.backgroundColor = this.style.backgroundColor;
+		}
+
+		/**
+		 * 译文颜色：宿主所在上下文为深色（背景亮度 < 128）且未自定义颜色时
+		 * 用浅色，否则保持用户设置。沿祖先链找第一个非透明背景。
+		 */
+		_adaptiveTextColor(host) {
+			if (this.style.textColor && this.style.textColor !== '#060606' && this.style.textColor !== '#8b8b8b') {
+				return this.style.textColor; // 用户自定义：尊重
+			}
+			let node = host.parentElement;
+			while (node && node.nodeType === Node.ELEMENT_NODE) {
+				const bg = getComputedStyle(node).backgroundColor;
+				if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+					const m = bg.match(/[\d.]+/g);
+					if (m && m.length >= 3) {
+						const [r, g, b] = m.slice(0, 3).map(Number);
+						const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+						return lum < 128 ? '#d7dce5' : this.style.textColor;
+					}
+					return this.style.textColor;
+				}
+				node = node.parentElement;
+			}
+			return this.style.textColor;
 		}
 
 		/**
@@ -118,8 +145,6 @@
 			if (original) block.dataset.original = original.slice(0, 200);
 			root.appendChild(node);
 
-			this._applyStyle(host);
-
 			// 插入位置：列表项/表格单元内部追加，其余段落插到原文之后
 			// （直接往 <ul>/<tr> 里塞 div 会破坏列表与表格结构）
 			if (CONTAINER_TAGS.has(element.tagName)) {
@@ -128,6 +153,10 @@
 				element.insertAdjacentElement('afterend', host);
 			}
 			element.setAttribute('data-obt-original', '');
+
+			// 样式应用在插入文档之后：深色自适应需沿祖先链采样背景，
+			// 插入前 host.parentElement 为 null，采样直接跳过
+			this._applyStyle(host);
 
 			this.hosts.set(element, host);
 			this.hostToElement.set(host, element);
