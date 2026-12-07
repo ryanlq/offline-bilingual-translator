@@ -314,6 +314,33 @@ function tidyCjkPunctuation(text) {
 	return t;
 }
 
+/**
+ * 标签平衡校验：bergamot 引擎 HTML 解析器要求严格闭合，
+ * 页面 HTML 偶发不闭合标签（框架水合中断/截断文档），不校验会让
+ * 引擎 abort 整个 Worker（一次坏片段杀死全部后续翻译）。
+ * 不平衡的片段降级为纯文本（丢内联格式，保翻译可用）。
+ */
+function ensureBalancedHtml(html) {
+	const stack = [];
+	const re = /<\/(\w+)>|<(\w+)[^>]*>/g;
+	let m;
+	while ((m = re.exec(html))) {
+		const tag = m[1] || m[2];
+		if (m[1]) {
+			if (stack[stack.length - 1] === tag) stack.pop();
+			else if (stack.includes(tag)) {
+				while (stack[stack.length - 1] !== tag) stack.pop();
+				stack.pop();
+			}
+			// 游离闭标签：忽略
+		} else {
+			stack.push(tag);
+		}
+	}
+	if (stack.length === 0) return html;
+	return html.replace(/<[^>]*>/g, '');
+}
+
 rpcListen('engine:translate', async ({ texts, direction, models, html = false, glossaryVersion = 0 }) => {
 	const instance = await ensureEngine();
 	const modelList = models?.length ? models : [direction];
@@ -331,6 +358,9 @@ rpcListen('engine:translate', async ({ texts, direction, models, html = false, g
 	const glossaryActive = glossaryVersion > 0 && glossaryVersion === glossaryState.version;
 	const matcher = glossaryActive ? buildMatcher(glossaryState.entries) : null;
 	const originalTexts = texts;
+
+	// html 模式文本先过标签平衡校验（不闭合片段降级纯文本，防引擎 abort）
+	if (html) texts = texts.map((t) => ensureBalancedHtml(t));
 
 	// 命中术语：占位符替换（tag-aware，只动标签外文本）
 	if (matcher) {
@@ -352,11 +382,36 @@ rpcListen('engine:translate', async ({ texts, direction, models, html = false, g
 		return cached.map((text) => ({ target: { text } }));
 	}
 
-	const results = instance.translate({
-		models: modelList,
-		// html:true 时 texts 已是受限内联片段（页面侧已白名单化），引擎只保留标签结构
-		texts: texts.map((text) => ({ text, html })),
-	});
+	let results;
+	try {
+		results = instance.translate({
+			models: modelList,
+			// html:true 时 texts 已是受限内联片段（页面侧已白名单化），引擎只保留标签结构
+			texts: texts.map((text) => ({ text, html })),
+		});
+	} catch (err) {
+		// WASM abort（标签错误等）会杀死运行时：重建引擎重试一次，
+		// 仍失败则把本批降级为纯文本（标签全剥）再试——翻译不因格式中断
+		if (/abort|not all tags|Aborted/i.test(String(err?.message || err))) {
+			engine = null;
+			enginePromise = null;
+			const fresh = await ensureEngine();
+			for (const model of modelList) {
+				const key = JSON.stringify({ from: model.from, to: model.to });
+				if (!fresh.models.has(key)) {
+					throw new Error('翻译引擎重建失败：' + (err?.message || err));
+				}
+			}
+			try {
+				results = fresh.translate({
+					models: modelList,
+					texts: texts.map((text) => ({ text, html: false })),
+				});
+			} catch (err2) {
+				throw new Error('翻译引擎异常（已尝试重建重试）：' + (err2?.message || err2));
+			}
+		}
+	}
 
 	// 术语回贴：token → 目标词；回贴缺失（NMT 吞改 token）的句子降级为
 	// 分段拼接——按术语切分，纯文本段去标签后翻译，术语位置直接插目标词。
