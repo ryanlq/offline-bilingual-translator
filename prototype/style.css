@@ -1,0 +1,58 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #202634; background: #f4f6fa; font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.hero { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 24px 32px; color: #fff; background: #202b45; }
+.hero h1 { margin: 0 0 6px; font-size: 24px; }
+.hero p { max-width: 850px; margin: 0; color: #dbe5f5; font-size: 13px; }
+.badge { flex: none; padding: 6px 10px; border: 1px solid #7189b5; border-radius: 999px; color: #e6efff; font-size: 12px; }
+main { display: grid; grid-template-columns: minmax(340px, .9fr) minmax(500px, 1.1fr); gap: 20px; padding: 20px 32px 40px; align-items: start; }
+.panel { min-width: 0; overflow: hidden; border: 1px solid #dce2ec; border-radius: 12px; background: #fff; box-shadow: 0 4px 18px #24334b0a; }
+.panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #e7ebf1; background: #fafbfd; }
+.panel-heading h2 { margin: 0; font-size: 16px; }
+.panel-heading span { color: #7a8598; font-size: 12px; }
+.original-page { max-height: 850px; overflow: auto; padding: 18px; color: #3c4552; }
+.original-page nav, .original-page aside, .original-page footer { margin: 10px 0; padding: 10px; border: 1px dashed #c7cdd8; background: #f5f6f8; }
+.original-page article { padding: 4px 2px; }
+.original-page h1 { font-size: 23px; line-height: 1.3; }
+.original-page h2 { margin-top: 22px; font-size: 19px; }
+.original-page p { margin: 12px 0; }
+.original-page table { border-collapse: collapse; width: 100%; }
+.original-page td, .original-page th { padding: 6px 8px; border: 1px solid #d7dce5; text-align: left; }
+.reader-panel { padding-bottom: 22px; }
+.reader-title { padding: 20px 24px 0; font-size: 25px; font-weight: 700; line-height: 1.35; }
+.reader-meta { padding: 5px 24px 18px; color: #7a8598; font-size: 12px; }
+.reader-content { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; padding: 0 24px; }
+.pair { display: contents; }
+.orig, .tran { min-width: 0; margin: 0 0 16px; }
+.orig { color: #202634; }
+.tran { padding-left: 16px; border-left: 2px solid #d8e0ec; color: #53647e; }
+.orig h1, .orig h2, .orig h3, .orig h4, .orig h5, .orig h6 { margin: 8px 0; font-size: 1.05em; }
+.tran:empty::before { content: '…'; color: #a0aaba; }
+.blk-pre { grid-column: 1 / -1; margin: 0 0 16px; padding: 12px; overflow: auto; border-radius: 7px; background: #f0f3f7; white-space: pre-wrap; }
+.blk-img { grid-column: 1 / -1; margin: 0 0 16px; }
+.blk-img img { max-width: 100%; }
+.error { margin: 16px 24px; padding: 12px; color: #a33; background: #fff0f0; white-space: pre-wrap; }
+.reader-content .structured ul, .reader-content .structured ol { margin: 0 0 0 1.3em; padding: 0; }
+.reader-content .structured li { margin-bottom: 7px; }
+.reader-content .structured table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.reader-content .structured th, .reader-content .structured td { padding: 6px 8px; border: 1px solid #dce2ec; text-align: left; vertical-align: top; }
+.reader-content .structured th { background: #f3f6fa; }
+.reader-content .pair.structured-table { display: grid; grid-template-columns: 1fr 1fr; grid-column: 1 / -1; gap: 0 26px; align-items: start; }
+@media (max-width: 1000px) { main { grid-template-columns: 1fr; padding: 14px; } .hero { padding: 20px; align-items: flex-start; flex-direction: column; } }
+@media (max-width: 600px) { .reader-content { grid-template-columns: 1fr; } .pair { display: block; } .tran { margin-top: -10px; } }
+
+/* Semantic fixture styles: the preview uses the same tags as the real reader. */
+.reader-content :is(h1, h2, h3, h4, h5, h6).orig,
+.reader-content :is(h1, h2, h3, h4, h5, h6).tran { margin: 8px 0; line-height: 1.3; }
+.reader-content h1:is(.orig, .tran) { font-size: 1.5em; }
+.reader-content h2:is(.orig, .tran) { font-size: 1.3em; }
+.reader-content h3:is(.orig, .tran) { font-size: 1.15em; }
+.reader-content h4:is(.orig, .tran),
+.reader-content h5:is(.orig, .tran),
+.reader-content h6:is(.orig, .tran) { font-size: 1em; }
+.reader-content blockquote:is(.orig, .tran) { margin: 0 0 16px; padding: 4px 0 4px 14px; border-left: 3px solid #d8e0ec; color: #53647e; }
+.reader-content .structured dl { margin: 0 0 0 1.3em; padding: 0; }
+.reader-content .structured dt { margin-top: 7px; font-weight: 700; }
+.reader-content .structured dd { margin: 0 0 7px 1.3em; }
+.reader-content .structured caption { caption-side: top; margin-bottom: 7px; text-align: left; font-weight: 700; }
+.reader-content .blk-img figcaption { margin-top: 6px; color: #7a8598; font-size: 12px; }
+.reader-content :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: #f0f3f7; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }

@@ -16,6 +16,7 @@ const fields = [
 	'inlineFormat',
 	'selectTranslateEnabled',
 	'translateDirection',
+	'readerExtractor',
 	'ocrLangPath',
 ];
 
@@ -87,6 +88,7 @@ async function saveAll() {
 		inlineFormat: getField('inlineFormat'),
 		selectTranslateEnabled: getField('selectTranslateEnabled'),
 		translateDirection: getField('translateDirection'),
+		readerExtractor: getField('readerExtractor'),
 		ocrLangs: getField('ocrLangs'),
 		ocrFrom: ocrDirection.startsWith('en') ? 'en' : 'zh',
 		ocrTo: ocrDirection.endsWith('en') ? 'en' : 'zh',

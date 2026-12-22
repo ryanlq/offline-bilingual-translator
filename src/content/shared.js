@@ -16,6 +16,7 @@
 		hoverHighlight: true,
 		inlineFormat: true, // 译文保留粗体/斜体/链接等内联格式（引擎 html 模式）
 		translateDirection: 'auto', // auto: 根据页面语言选择方向
+		readerExtractor: 'webxtract', // 阅读模式正文提取：webxtract（失败回退 Readability）
 		selectTranslateEnabled: true, // 划词翻译开关
 		selectTheme: 'light', // 划词弹窗主题（light/dark/sepia）
 		offscreenIdleMin: 3, // 翻译引擎空闲自动关闭（分钟，0 = 不关闭）

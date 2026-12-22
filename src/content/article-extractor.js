@@ -17,6 +17,7 @@
 	/** 阅读视图保留的内联标签（译文与原文共用同一白名单口径） */
 	const INLINE_KEEP = new Set([
 		'a', 'b', 'strong', 'i', 'em', 'u', 'span', 'small', 'sub', 'sup', 'abbr', 'code', 'br',
+		'del', 's', 'strike',
 	]);
 
 	function escapeHtml(text) {
@@ -24,6 +25,18 @@
 			.replace(/&/g, '&amp;')
 			.replace(/</g, '&lt;')
 			.replace(/>/g, '&gt;');
+	}
+
+	function linkAttribute(el) {
+		const raw = String(el.getAttribute('href') || '').trim();
+		if (!raw) return '';
+		try {
+			const url = new URL(raw, document.location.href);
+			if (!/^https?:$/.test(url.protocol) && url.protocol !== 'mailto:') return '';
+			return ` href="${url.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`;
+		} catch {
+			return '';
+		}
 	}
 
 	/** 把元素序列化为白名单内联片段（剥离 img 与其它标签，保字） */
@@ -48,7 +61,7 @@
 					continue;
 				}
 				if (INLINE_KEEP.has(tag)) {
-					parts.push(`<${tag}>`);
+					parts.push(`<${tag}${tag === 'a' ? linkAttribute(child) : ''}>`);
 					walk(child);
 					parts.push(`</${tag}>`);
 				} else {
@@ -58,6 +71,59 @@
 		};
 		walk(el);
 		return parts.join(' ').replace(/\s+/g, ' ').trim();
+	}
+
+	function blockText(block) {
+		if (block.type === 'list') {
+			return (block.items || []).map((item) => String(item.html || '').replace(/<[^>]*>/g, ' ')).join(' ');
+		}
+		if (block.type === 'table') {
+			return [
+				String(block.caption || '').replace(/<[^>]*>/g, ' '),
+				...(block.rows || []).flat().map((cell) => String(cell.html || '').replace(/<[^>]*>/g, ' ')),
+			].filter(Boolean).join(' ');
+		}
+		return String(block.html || '').replace(/<[^>]*>/g, ' ');
+	}
+
+	function listBlockFromElement(listEl) {
+		const tag = listEl.tagName.toLowerCase();
+		const isDefinitionList = tag === 'dl';
+		const items = Array.from(listEl.children)
+			.filter((el) => isDefinitionList ? ['DT', 'DD'].includes(el.tagName) : el.tagName === 'LI')
+			.map((el) => ({
+				tag: isDefinitionList ? el.tagName.toLowerCase() : 'li',
+				html: cleanFragment(el),
+			}))
+			.filter((item) => item.html.replace(/<[^>]*>/g, '').trim());
+		if (!items.length) return null;
+		return {
+			type: 'list',
+			listType: isDefinitionList ? 'dl' : tag === 'ol' ? 'ol' : 'ul',
+			items,
+		};
+	}
+
+	function tableBlockFromElement(tableEl) {
+		const sourceRows = Array.from(tableEl.rows || []).filter((row) => row.cells?.length);
+		const rows = sourceRows.map((row) => Array.from(row.cells || []).map((cell) => ({
+			html: cleanFragment(cell),
+			header: cell.tagName === 'TH',
+			colSpan: cell.colSpan || 1,
+			rowSpan: cell.rowSpan || 1,
+			scope: cell.getAttribute('scope') || '',
+		})));
+		const rowTypes = sourceRows.map((row) => {
+			const parent = row.parentElement?.tagName.toLowerCase();
+			return parent === 'thead' ? 'head' : parent === 'tfoot' ? 'foot' : 'body';
+		});
+		const captionEl = Array.from(tableEl.children).find((el) => el.tagName === 'CAPTION');
+		return rows.length ? {
+			type: 'table',
+			rows,
+			rowTypes,
+			caption: captionEl ? cleanFragment(captionEl) : '',
+		} : null;
 	}
 
 	function hasMeaningfulText(html) {
@@ -109,6 +175,18 @@
 					continue;
 				}
 
+				const structured = ['ul', 'ol', 'dl'].includes(tag)
+					? listBlockFromElement(child)
+					: tag === 'table' ? tableBlockFromElement(child) : null;
+				if (structured) {
+					if (taken.has(child)) continue;
+					taken.add(child);
+					child.querySelectorAll('li, dt, dd, td, th, tr, thead, tbody, tfoot, caption').forEach((node) => taken.add(node));
+					if (blockText(structured).trim()) out.push(structured);
+					child.querySelectorAll('img').forEach(pushImg);
+					continue;
+				}
+
 				const isHeading = /^h[1-6]$/.test(tag);
 				// pre（代码块）单独成块：保留原文不翻译，阅读模式按代码样式渲染
 				if (tag === 'pre') {
@@ -119,12 +197,13 @@
 					continue;
 				}
 				const isPara = ['p', 'li', 'blockquote', 'figcaption', 'dt', 'dd'].includes(tag);
+				const isQuote = tag === 'blockquote';
 				if (isHeading || isPara) {
 					if (taken.has(child)) continue;
 					taken.add(child);
 					const html = cleanFragment(child);
 					if (hasMeaningfulText(html)) {
-						out.push({ type: isHeading ? 'h' : 'p', html, level: isHeading ? Number(tag[1]) : 0 });
+						out.push({ type: isHeading ? 'h' : isQuote ? 'quote' : 'p', html, level: isHeading ? Number(tag[1]) : 0 });
 					}
 					continue;
 				}
@@ -177,7 +256,7 @@
 		}
 		// includeCode：阅读模式需要代码块（翻译链路默认跳过）
 		const paragraphs = OBT.collectParagraphs({ rootDoc: rootDoc || null, includeCode: true });
-		return paragraphs.map(({ element }) => {
+		const mapElement = ({ element }) => {
 			const tag = element.tagName.toLowerCase();
 			const html = OBT.__collectHtml(element);
 			if (/^h[1-6]$/.test(tag)) {
@@ -190,8 +269,52 @@
 				const raw = ((element.innerText || element.textContent || '') + '\n').slice(0, 20000);
 				return { type: 'pre', html: raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), level: 0 };
 			}
+			if (tag === 'blockquote') return { type: 'quote', html, level: 0 };
+			if (['li', 'dt', 'dd'].includes(tag)) {
+				return {
+					type: 'list',
+					listType: tag === 'li' ? (element.closest('ol') ? 'ol' : 'ul') : 'dl',
+					items: [{ tag, html }],
+				};
+			}
 			return { type: 'p', html, level: 0 };
-		});
+		};
+
+		// collectParagraphs 只返回叶子元素；在这里将连续的列表项/单元格聚回原容器。
+		const consumed = new WeakSet();
+		const out = [];
+		for (const paragraph of paragraphs) {
+			const { element } = paragraph;
+			if (consumed.has(element)) continue;
+			const tableEl = element.closest('table');
+			if (tableEl) {
+				const tableBlock = tableBlockFromElement(tableEl);
+				if (tableBlock) {
+					out.push(tableBlock);
+					for (const candidate of paragraphs) {
+						if (tableEl.contains(candidate.element)) consumed.add(candidate.element);
+					}
+					continue;
+				}
+			}
+			let listEl = element.closest('ul, ol, dl');
+			if (listEl) {
+				// 嵌套列表时优先保留最外层容器，避免内层和外层重复输出。
+				for (let parent = listEl.parentElement; parent; parent = parent.parentElement) {
+					if (['UL', 'OL', 'DL'].includes(parent.tagName)) listEl = parent;
+				}
+				const listBlock = listBlockFromElement(listEl);
+				if (listBlock) {
+					out.push(listBlock);
+					for (const candidate of paragraphs) {
+						if (listEl.contains(candidate.element)) consumed.add(candidate.element);
+					}
+					continue;
+				}
+			}
+			out.push(mapElement(paragraph));
+		}
+		return out;
 	}
 
 	// 块内 code 文本占比（代码密集检测）
@@ -219,10 +342,10 @@
 			wrap.body.appendChild(clone);
 			const blocks = harvestFallback(wrap);
 			const textBlocks = blocks.filter((b) => b.type !== 'img');
-			const hasBody = textBlocks.some((b) => b.html.replace(/<[^>]*>/g, '').length > 80);
+			const hasBody = textBlocks.some((b) => blockText(b).length > 80);
 			// 验证：块数足够且有正文长块才算成功
 			if (textBlocks.length >= 5 && hasBody) {
-				const textLength = textBlocks.reduce((sum, b) => sum + b.html.replace(/<[^>]*>/g, '').length, 0);
+				const textLength = textBlocks.reduce((sum, b) => sum + blockText(b).length, 0);
 				return {
 					ok: true,
 					data: {
@@ -248,7 +371,7 @@
 	 * 提取当前页面正文，产出阅读视图数据包
 	 * @returns {{ok: boolean, reason?: string, data?: object}} data 直接作为阅读视图数据包
 	 */
-	OBT.extractArticle = function () {
+	OBT.extractReadabilityArticle = function () {
 		let parsed = null;
 		let method = 'readability';
 
@@ -318,7 +441,7 @@
 		const pageTextLen = ((document.body && document.body.innerText) || '').replace(/\s+/g, '').length;
 		const rdTextLen = blocks
 			.filter((b) => b.type !== 'img')
-			.reduce((sum, b) => sum + b.html.replace(/<[^>]*>/g, '').replace(/\s+/g, '').length, 0);
+			.reduce((sum, b) => sum + blockText(b).replace(/\s+/g, '').length, 0);
 		const lowCoverage = pageTextLen > 1000 && rdTextLen / pageTextLen < 0.2;
 		let fbError = null;
 		if ((srcHeadings >= 6 && headingBlocks <= 2) || lowCoverage) {
@@ -339,7 +462,7 @@
 
 		const textLength = blocks
 			.filter((b) => b.type !== 'img')
-			.reduce((sum, b) => sum + b.html.replace(/<[^>]*>/g, '').length, 0);
+			.reduce((sum, b) => sum + blockText(b).length, 0);
 
 		return {
 			ok: true,
@@ -357,6 +480,54 @@
 			},
 		};
 	};
+	/**
+	 * 阅读模式入口：优先 webxtract，失败时保留原 Readability 结果。
+	 * 返回 Promise 是有意的：chrome.scripting.executeScript 会等待它。
+	 */
+	OBT.extractArticle = async function () {
+		let baseline;
+		try {
+			baseline = OBT.extractReadabilityArticle();
+		} catch (error) {
+			baseline = { ok: false, reason: 'readability-error', error: String(error.message || error) };
+		}
+
+		let settings = {};
+		try {
+			settings = (await OBT.getSettings?.()) || {};
+		} catch {
+			// 设置不可读时使用默认的 webxtract 原型路径。
+		}
+		if ((settings.readerExtractor || 'webxtract') === 'readability') return baseline;
+
+		const adapter = self.OBTWebXtractReader;
+		if (!adapter || typeof OBT.rpcCall !== 'function') return baseline;
+		try {
+			const html = adapter.serialize(document);
+			const bytes = new TextEncoder().encode(html).length;
+			if (bytes > 10 * 1024 * 1024) throw new Error(`HTML 超过 webxtract 10MB 限制 (${bytes} 字节)`);
+			const result = await OBT.rpcCall('reader:webxtract', {
+				html,
+				url: document.location.href,
+			});
+			const data = adapter.toReaderData(result, baseline?.ok ? baseline.data : null, document);
+			if (!data) return baseline;
+			return {
+				ok: true,
+				data,
+				__diagSnapshot: JSON.stringify({
+					extractor: 'webxtract',
+					sourceMethod: baseline?.data?.method || '',
+					webxtractConfidence: result.bodyConfidence ?? null,
+				}),
+			};
+		} catch (error) {
+			// 网络、权重、HTML 结构或映射失败都不应让 阅读模式不可用。
+			window.__obtWebXtractError = String(error.message || error).slice(0, 300);
+			return baseline;
+		}
+	};
+
 	// 诊断/测试入口：降级收集（含导航容器与纯链接列表降噪）
 	OBT.harvestFallback = harvestFallback;
 })();

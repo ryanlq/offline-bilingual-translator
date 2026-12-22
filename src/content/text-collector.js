@@ -100,7 +100,23 @@
 	}
 
 	/** 元素的 HTML 片段（仅保留内联标签，供引擎 html 模式使用） */
-	const INLINE_KEEP = new Set(['a', 'b', 'strong', 'i', 'em', 'u', 'span', 'small', 'sub', 'sup', 'abbr']);
+	const INLINE_KEEP = new Set(['a', 'b', 'strong', 'i', 'em', 'u', 'span', 'small', 'sub', 'sup', 'abbr', 'code', 'del', 's', 'strike']);
+
+	function linkAttribute(el) {
+		const raw = String(el.getAttribute('href') || '').trim();
+		if (!raw) return '';
+		try {
+			const base = /^https?:/i.test(document.location?.href || '')
+				? document.location.href
+				: el.ownerDocument?.location?.href || document.location.href;
+			const url = new URL(raw, base);
+			if (!/^https?:$/.test(url.protocol) && url.protocol !== 'mailto:') return '';
+			const value = escapeHtml(url.href).replace(/\"/g, '&quot;');
+			return ` href="${value}"`;
+		} catch {
+			return '';
+		}
+	}
 
 	function escapeHtml(text) {
 		return String(text)
@@ -119,7 +135,7 @@
 				}
 				if (child.nodeType !== Node.ELEMENT_NODE) continue;
 				const tag = child.tagName.toLowerCase();
-				if (SKIP_TAGS.has(tag) && !(includeCode && CODE_TAGS.has(tag))) continue;
+				if (SKIP_TAGS.has(tag) && !(includeCode && CODE_TAGS.has(tag)) && !INLINE_KEEP.has(tag)) continue;
 				// img alt 是正文的一部分（与 collectText 口径一致）
 				if (tag === 'img') {
 					const alt = (child.getAttribute('alt') || '').trim();
@@ -131,7 +147,7 @@
 				// 块级子元素的文本由其自身作为叶子收集，避免重复
 				if (display === 'block' || display === 'flex' || display === 'grid' || display === 'contents') continue;
 				if (INLINE_KEEP.has(tag)) {
-					parts.push(`<${tag}>`);
+					parts.push(`<${tag}${tag === 'a' ? linkAttribute(child) : ''}>`);
 					walk(child);
 					parts.push(`</${tag}>`);
 				} else {

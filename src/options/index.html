@@ -224,6 +224,18 @@
 			</div>
 
 			<div class="card">
+				<h2>阅读模式正文提取</h2>
+				<div class="row">
+					<label class="main" for="readerExtractor">提取引擎</label>
+					<select id="readerExtractor">
+						<option value="webxtract">WebXtract（推荐原型，失败回退）</option>
+						<option value="readability">Readability（原版）</option>
+					</select>
+				</div>
+				<p class="hint" style="margin: 4px 0 0">WebXtract 本地提取正文并过滤页面干扰；原网页整页双语翻译不受此设置影响。</p>
+			</div>
+
+			<div class="card">
 				<h2>生词本</h2>
 				<div class="row">
 					<label class="main">划词收藏 · Anki 导出</label>

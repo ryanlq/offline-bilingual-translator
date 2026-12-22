@@ -369,6 +369,23 @@ body[data-style='columns'] .pair { display: contents; }
 /* 非逐句模式隐藏逐句行容器（否则与原文/译文面板重复渲染） */
 body:not([data-style='sentence']) .pair .sentences { display: none; }
 
+/* 逐句模式只显示逐句行；结构化块和单语块仍使用自己的原文/译文容器。 */
+body[data-style='sentence'] .pair:not(.structured):not(.single) > .orig,
+body[data-style='sentence'] .pair:not(.structured):not(.single) > .tran { display: none; }
+body[data-style='sentence'] .pair .s-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0 36px;
+	margin: 0 0 1em;
+}
+body[data-style='sentence'] .pair .s-orig,
+body[data-style='sentence'] .pair .s-tran { min-width: 0; margin: 0; }
+body[data-style='sentence'] .pair .s-tran {
+	padding-left: 22px;
+	border-left: 2px solid var(--line);
+	color: var(--tran-ink);
+}
+
 /* 日/韩块（只有原文）：横跨两栏，不打乱后续段落的左右配对 */
 body[data-style='columns'] .pair.single > .orig { grid-column: 1 / -1; }
 
@@ -420,3 +437,75 @@ body[data-theme='sepia'] .blk-pre {
 .dict-head { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
 .dict-body { font-size: 13px; line-height: 1.6; color: var(--ink); white-space: pre-line; max-height: 240px; overflow: auto; }
 .dict-menu .menu-item { text-align: left; }
+
+/* ---------------- 结构化列表与表格 ---------------- */
+
+#content .structured .orig,
+#content .structured .tran { min-width: 0; }
+#content .structured ul,
+#content .structured ol { margin: 0 0 0 1.4em; padding: 0; }
+#content .structured li { margin: 0 0 0.45em; }
+#content .structured table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+#content .structured th,
+#content .structured td {
+	border: 1px solid var(--line);
+	padding: 6px 8px;
+	text-align: left;
+	vertical-align: top;
+}
+#content .structured th { background: var(--paper-soft); font-weight: 600; }
+
+/* 表格较宽，单独占满整行，并在内部保持原文/译文两列。 */
+body[data-style='columns'] #content .pair.structured-table {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	grid-column: 1 / -1;
+	gap: 0 36px;
+	align-items: start;
+}
+body[data-style='columns'] #content .pair.structured-table > .orig,
+body[data-style='columns'] #content .pair.structured-table > .tran { margin: 0 0 1.15em; }
+
+/* 语义标题与引用：orig/tran 本身就是 h1~h6 或 blockquote，不能退化成 div。 */
+#content :is(h1, h2, h3, h4, h5, h6).orig,
+#content :is(h1, h2, h3, h4, h5, h6).tran,
+#content :is(h1, h2, h3, h4, h5, h6).s-orig,
+#content :is(h1, h2, h3, h4, h5, h6).s-tran {
+	margin: 0;
+	line-height: 1.3;
+	font-weight: 600;
+}
+#content h1:is(.orig, .tran, .s-orig, .s-tran) { font-size: 1.55em; }
+#content h2:is(.orig, .tran, .s-orig, .s-tran) { font-size: 1.35em; }
+#content h3:is(.orig, .tran, .s-orig, .s-tran) { font-size: 1.2em; }
+#content h4:is(.orig, .tran, .s-orig, .s-tran) { font-size: 1.1em; }
+#content h5:is(.orig, .tran, .s-orig, .s-tran),
+#content h6:is(.orig, .tran, .s-orig, .s-tran) { font-size: 1em; }
+#content blockquote:is(.orig, .tran, .s-orig, .s-tran) {
+	margin: 0 0 0.8em;
+	padding: 0.15em 0 0.15em 1em;
+	border-left: 3px solid var(--line);
+	color: var(--ink-soft);
+}
+#content blockquote.tran,
+#content blockquote.s-tran { border-left-color: var(--accent); }
+
+/* 定义列表、表格标题和图片说明。 */
+#content .structured dl { margin: 0 0 0 1.4em; padding: 0; }
+#content .structured dt { margin-top: 0.45em; font-weight: 600; }
+#content .structured dd { margin: 0 0 0.45em 1.4em; }
+#content .structured caption {
+	caption-side: top;
+	margin-bottom: 0.45em;
+	text-align: left;
+	font-weight: 600;
+}
+#content .blk-img img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+#content .blk-img figcaption { margin-top: 0.45em; color: var(--ink-soft); font-size: 0.85em; }
+#content :not(pre) > code {
+	padding: 0.1em 0.3em;
+	border-radius: 4px;
+	background: var(--paper-soft);
+	font-family: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
+	font-size: 0.9em;
+}

@@ -9,7 +9,7 @@
  * - 输出保证标签平衡：跨句的行内标签在句尾闭合、下句句首重开
  */
 
-const CARRY_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'span', 'small', 'sub', 'sup', 'abbr', 'a', 'code']);
+const CARRY_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'span', 'small', 'sub', 'sup', 'abbr', 'a', 'code', 'del', 's', 'strike']);
 const TERMINATOR = /[.!?。！？；]/;
 const CLOSER = /["')\]」』"]/;
 const NEXT_STARTS_NEW = /[A-Z\u4e00-\u9fff"'「【(]/;
@@ -60,40 +60,59 @@ function splitTextPiece(text) {
 export function splitSentences(html) {
 	const pieces = html.match(/<[^>]+>|[^<]+/g) ?? [];
 	const chunks = [];
-	let cur = [];
-	let openStack = [];
+	let current = [];
+	// sourceStack 保存原 HTML 的开放标签，chunkStack 保存当前输出片段已打开的标签。
+	// 完整 opening token 用于跨句重开，避免丢失 a[href] 等属性。
+	let sourceStack = [];
+	let chunkStack = [];
 
-	const flush = () => {
-		if (!cur.length) return;
-		const open = openStack.map((t) => `<${t}>`).join('');
-		const close = openStack
-			.slice()
-			.reverse()
-			.map((t) => `</${t}>`)
-			.join('');
-		chunks.push(open + cur.join('') + close);
-		cur = [];
+	const closeTags = (stack) => stack
+		.slice()
+		.reverse()
+		.map((entry) => `</${entry.tag}>`)
+		.join('');
+	const openTags = (stack) => stack.map((entry) => entry.html).join('');
+	const removeLastTag = (stack, tag) => {
+		for (let i = stack.length - 1; i >= 0; i--) {
+			if (stack[i].tag === tag) {
+				stack.splice(i, 1);
+				return;
+			}
+		}
+	};
+	const emitChunk = (reopen) => {
+		if (chunkStack.length) current.push(closeTags(chunkStack));
+		const value = current.join('');
+		if (value.replace(/<[^>]*>/g, '').trim()) chunks.push(value);
+		current = reopen && sourceStack.length ? [openTags(sourceStack)] : [];
+		chunkStack = reopen ? [...sourceStack] : [];
 	};
 
 	for (const piece of pieces) {
 		if (piece.startsWith('<')) {
 			const m = /^<\s*(\/?)\s*([a-z]+)/i.exec(piece);
 			const tag = m?.[2]?.toLowerCase();
-			if (tag && CARRY_TAGS.has(tag)) {
-				if (m[1]) openStack = openStack.filter((t) => t !== tag);
-				else if (!openStack.includes(tag)) openStack.push(tag);
+			current.push(piece);
+			if (tag && CARRY_TAGS.has(tag) && !/\/\s*>$/.test(piece)) {
+				if (m[1]) {
+					removeLastTag(sourceStack, tag);
+					removeLastTag(chunkStack, tag);
+				} else {
+					const entry = { tag, html: piece };
+					sourceStack.push(entry);
+					chunkStack.push(entry);
+				}
 			}
-			cur.push(piece);
 			continue;
 		}
 
-		// 文本片段：句边界切分；最后一段与后续内容同句，边界处才闭合
+		// 文本片段：句边界切分；边界处闭合当前片段，并重开仍未关闭的源标签。
 		const parts = splitTextPiece(piece);
 		for (let i = 0; i < parts.length; i++) {
-			cur.push(parts[i]);
-			if (i < parts.length - 1) flush();
+			current.push(parts[i]);
+			if (i < parts.length - 1) emitChunk(true);
 		}
 	}
-	flush();
-	return chunks.filter((c) => c.replace(/<[^>]*>/g, '').trim().length > 0);
+	emitChunk(false);
+	return chunks;
 }

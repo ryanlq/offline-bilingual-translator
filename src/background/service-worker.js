@@ -26,6 +26,7 @@ import {
 import { parseCsv, toCsv } from '../shared/glossary.js';
 import { detectDomains, packTermsFor, debugPacks } from './domain-detector.js';
 import { dictInstalled, dictDownload, dictDelete, dictLookup } from './dictionary.js';
+import { extractWebXtract } from './webxtract-reader.js';
 
 const OFFSCREEN_URL = 'src/offscreen/offscreen.html';
 
@@ -687,9 +688,11 @@ async function openReaderMode(tabId) {
 	await chrome.scripting.executeScript({
 		target: { tabId },
 		files: [
+			'src/content/shared.js',
 			'vendor/readability/Readability.js',
 			'vendor/readability/Readability-readerable.js',
 			'src/content/text-collector.js',
+			'src/content/webxtract-reader.js',
 			'src/content/article-extractor.js',
 		],
 	});
@@ -716,6 +719,10 @@ async function openReaderMode(tabId) {
 	});
 	return { key };
 }
+
+rpcListen('reader:webxtract', async ({ html, url } = {}) => {
+	return extractWebXtract({ html, url });
+});
 
 rpcListen('reader:open', async ({ tabId } = {}) => {
 	if (!tabId) throw new Error('缺少 tabId');

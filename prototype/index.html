@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebXtract 阅读排版原型</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="hero">
+    <div>
+      <h1>WebXtract 阅读排版原型</h1>
+      <p>左侧是带导航、侧栏和页脚的原始页面；右侧是本地 webxtract 提取后的双语阅读布局。译文使用固定文案，专门用于检查排版。</p>
+    </div>
+    <span class="badge">本地运行 · 无翻译网络请求</span>
+  </header>
+  <main>
+    <section class="panel original-panel">
+      <div class="panel-heading"><h2>原始页面</h2><span>包含页面干扰</span></div>
+      <div id="original-page" class="original-page"></div>
+    </section>
+    <section class="panel reader-panel">
+      <div class="panel-heading"><h2>WebXtract 阅读器</h2><span id="status">正在提取…</span></div>
+      <div id="reader-title" class="reader-title"></div>
+      <div id="reader-meta" class="reader-meta"></div>
+      <div id="content" class="reader-content"></div>
+      <pre id="error" class="error" hidden></pre>
+    </section>
+  </main>
+  <script src="../src/content/webxtract-reader.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

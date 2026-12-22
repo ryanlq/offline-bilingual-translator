@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Offline translation in the browser | Prototype</title>
+  <meta name="author" content="Ada Lovelace">
+  <meta property="article:published_time" content="2026-05-04T10:00:00Z">
+</head>
+<body>
+  <nav><a href="/">Home</a> <a href="/jobs">Careers</a> <a href="/subscribe">Subscribe</a></nav>
+  <aside><h2>Related articles</h2><a href="/other">Another article</a></aside>
+  <article>
+    <h1>Offline translation in the browser</h1>
+    <p class="byline">By <a rel="author" href="https://example.test/authors/ada">Ada Lovelace</a></p>
+    <time datetime="2026-05-04">May 4, 2026</time>
+    <p>Offline translation keeps <strong>entirely on your device</strong>. This means that reading an article does not require sending its text to a remote service.</p>
+    <p>The reader first identifies the main article and removes navigation, sidebars, and repetitive footer links. The remaining paragraphs keep their original order.</p>
+    <p>Inline formatting matters. A <em>careful</em> reader should still be able to distinguish <strong>bold</strong>, <b>strong bold</b>, <i>italic</i>, <em>emphasis</em>, <del>deleted</del>, <s>struck</s>, <strike>old text</strike>, <code>localCode()</code>, links, and code without losing the meaning of the sentence.</p>
+    <p>Read the <a href="https://example.test/guide">offline guide</a> for details, or try the <a href="javascript:alert(1)">unsafe link</a> only in this test fixture.</p>
+    <p>A useful bilingual layout places the original and the translation in a stable structure. It should not turn a simple article into a collection of unrelated boxes.</p>
+    <p>Local processing also makes the experience available when the network is unavailable. The model and the extraction data are stored by the extension.</p>
+    <h2>What makes a readable layout?</h2>
+    <p>Consistent spacing and clear alignment help readers compare two languages. Headings, paragraphs, lists, and tables should remain recognizable after translation.</p>
+    <h3>Structured content</h3>
+    <p>Semantic containers keep the meaning of each kind of content.</p>
+    <h4>Lists and definitions</h4>
+    <ul><li>Preserve the reading order</li><li>Keep translation blocks aligned</li><li>Avoid translating navigation chrome</li></ul>
+    <ol><li>Extract the article</li><li>Translate each sentence</li><li>Render the bilingual result</li></ol>
+    <dl><dt>Original</dt><dd>The source language remains visible.</dd><dt>Translation</dt><dd>The target language is aligned with it.</dd></dl>
+    <h5>Quotations and code</h5>
+    <blockquote>A good translation preserves the <strong>structure</strong> of the source.</blockquote>
+    <pre><code>const offline = true;
+function translate(text) {
+  return localEngine.translate(text);
+}</code></pre>
+    <h6>Tables and media</h6>
+    <table>
+      <caption>Extraction comparison</caption>
+      <thead><tr><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Notes</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Raw HTML</th><td>Clean article</td><td rowspan="2">Shared note</td></tr>
+        <tr><td>Local model</td><td>Private reading</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="3">All processing stays offline</td></tr></tfoot>
+    </table>
+    <figure><img src="http://127.0.0.1:8765/assets/icons/icon-128.png" alt="Offline translation icon"><figcaption>An image caption stays with the figure.</figcaption></figure>
+    <p>Inline images can also remain in a paragraph. <img src="http://127.0.0.1:8765/assets/icons/icon-32.png" alt="Small offline icon"> The alternative text remains readable.</p>
+    <h1>Offline reading checklist</h1>
+    <p>Use this checklist to verify that every semantic block survives the bilingual reader.</p>
+  </article>
+  <footer><a href="/share">Share this article</a> <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

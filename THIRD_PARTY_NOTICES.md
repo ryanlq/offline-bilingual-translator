@@ -65,6 +65,15 @@ vendor 文件与 MPL 衍生文件仍按各自原许可分发，不因主项目�
 - 来源：https://github.com/translate-tools/domtranslator（Linguist 作者出品）
 - 使用方式：参考其文本节点遍历与过滤思路，段落级提取与注入为本项目独立实现。
 
+## 8. WebXtract（阅读模式正文提取原型）
+
+- 文件：`vendor/webxtract/webxtract.browser.mjs`、`vendor/webxtract/tiny.bin`
+- 来源：https://github.com/taehnkim/webxtract（v0.0.3）
+- 许可：**MIT**；完整许可和第三方.parser 归属见 `vendor/webxtract/LICENSE` 与
+  `vendor/webxtract/THIRD_PARTY_LICENSES.txt`。
+- 使用方式：仅用于阅读模式的本地 HTML 正文提取；翻译仍由 Bergamot 完成。原型适配器
+  `src/content/webxtract-reader.js` 和 `src/background/webxtract-reader.js` 为本项目代码。
+
 ## 本项目自有代码
 
 - 目录：`src/`、`tools/`、`docs/`、`assets/`（图标）、`store-assets/`

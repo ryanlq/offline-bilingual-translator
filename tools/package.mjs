@@ -33,6 +33,8 @@ const INCLUDE = [
 	'PRIVACY.md',
 	'THIRD_PARTY_NOTICES.md',
 	'README.md',
+	'PROTOTYPE.md',
+	'prototype',
 ];
 
 function run(command, args, options = {}) {

@@ -17,10 +17,23 @@ import { detectTextLang } from '../shared/detect-lang.js';
 
 const ALLOWED_TAGS = new Set([
 	'B', 'STRONG', 'I', 'EM', 'U', 'SPAN', 'SMALL', 'SUB', 'SUP', 'ABBR', 'A', 'CODE',
+	'DEL', 'S', 'STRIKE', 'BR', 'IMG',
 ]);
 
 // 复用同一个 template 解析（比每次 DOMParser 建整份文档便宜；template 内容脚本惰性，安全性等同）
 const parseTemplate = document.createElement('template');
+
+function readerSafeUrl(value, allowMailto = false) {
+	const raw = String(value || '').trim();
+	if (!raw) return '';
+	try {
+		const url = new URL(raw, document.baseURI);
+		if (/^https?:$/.test(url.protocol) || (allowMailto && url.protocol === 'mailto:')) return url.href;
+	} catch {
+		// 无效地址不进入阅读器 DOM。
+	}
+	return '';
+}
 
 function sanitizeFragment(html) {
 	parseTemplate.innerHTML = html;
@@ -32,18 +45,32 @@ function sanitizeFragment(html) {
 				continue;
 			}
 			if (node.nodeType !== Node.ELEMENT_NODE) continue;
+			if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(node.tagName)) continue;
 			if (!ALLOWED_TAGS.has(node.tagName)) {
 				build(node, to);
 				continue;
 			}
 			const el = document.createElement(node.tagName.toLowerCase());
 			if (node.tagName === 'A') {
-				const href = node.getAttribute('href');
-				if (href && /^https?:/i.test(href)) el.setAttribute('href', href);
+				const href = readerSafeUrl(node.getAttribute('href'), true);
+				if (href) el.setAttribute('href', href);
 				el.setAttribute('target', '_blank');
-				el.setAttribute('rel', 'noreferrer');
+				el.setAttribute('rel', 'noreferrer noopener');
+			} else if (node.tagName === 'IMG') {
+				const src = readerSafeUrl(node.getAttribute('src'));
+				if (!src) {
+					const alt = node.getAttribute('alt');
+					if (alt) to.appendChild(document.createTextNode(alt));
+					continue;
+				}
+				el.setAttribute('src', src);
+				el.setAttribute('alt', node.getAttribute('alt') || '');
+				el.setAttribute('loading', 'lazy');
+			} else if (node.tagName === 'BR') {
+				to.appendChild(el);
+				continue;
 			}
-			build(node, el);
+			if (node.tagName !== 'IMG') build(node, el);
 			to.appendChild(el);
 		}
 	};
@@ -77,6 +104,114 @@ const state = {
 const pairByEl = new Map();
 const pairByOrigEl = new Map(); // display:contents 无盒元素无法被 IO 观察，改观察原文子元素
 
+function placeholder() {
+	const span = document.createElement('span');
+	span.className = 'ph';
+	span.textContent = '…';
+	return span;
+}
+
+function semanticContainer(block, className) {
+	let el;
+	if (block.type === 'h') {
+		const level = Math.min(6, Math.max(1, Number(block.level) || 1));
+		el = document.createElement(`h${level}`);
+	} else if (block.type === 'quote') {
+		el = document.createElement('blockquote');
+	} else {
+		el = document.createElement('div');
+	}
+	el.className = className;
+	return el;
+}
+
+function makeList(block, translated, sentences) {
+	const listType = ['ul', 'ol', 'dl'].includes(block.listType) ? block.listType : 'ul';
+	const list = document.createElement(listType);
+	for (const item of block.items || []) {
+		const tag = listType === 'dl' ? (item.tag === 'dt' ? 'dt' : 'dd') : 'li';
+		const itemEl = document.createElement(tag);
+		if (translated) {
+			itemEl.appendChild(placeholder());
+			sentences.push({ orig: item.html || '', text: null, tranEl: itemEl });
+		} else {
+			itemEl.appendChild(sanitizeFragment(item.html || ''));
+		}
+		list.appendChild(itemEl);
+	}
+	return list;
+}
+
+function makeTable(block, translated, sentences) {
+	const table = document.createElement('table');
+	const rows = block.rows || [];
+	const rowTypes = Array.isArray(block.rowTypes) ? block.rowTypes : [];
+	const hasHead = !rowTypes.length && rows[0]?.length > 0 && rows[0].every((cell) => cell.header);
+	const groups = new Map();
+	const groupFor = (type) => {
+		const normalized = ['head', 'body', 'foot'].includes(type) ? type : 'body';
+		if (!groups.has(normalized)) {
+			const group = document.createElement(
+				normalized === 'head' ? 'thead' : normalized === 'foot' ? 'tfoot' : 'tbody',
+			);
+			groups.set(normalized, group);
+			table.appendChild(group);
+		}
+		return groups.get(normalized);
+	};
+
+	if (block.caption) {
+		const caption = document.createElement('caption');
+		if (translated) {
+			caption.appendChild(placeholder());
+			sentences.push({ orig: block.caption, text: null, tranEl: caption });
+		} else {
+			caption.appendChild(sanitizeFragment(block.caption));
+		}
+		table.appendChild(caption);
+	}
+
+	rows.forEach((cells, rowIndex) => {
+		const tr = document.createElement('tr');
+		const rowParent = groupFor(rowTypes[rowIndex] || (rowIndex === 0 && hasHead ? 'head' : 'body'));
+		for (const cell of cells) {
+			const target = document.createElement(cell.header ? 'th' : 'td');
+			target.colSpan = Math.max(1, Number(cell.colSpan) || 1);
+			target.rowSpan = Math.max(1, Number(cell.rowSpan) || 1);
+			if (['col', 'row', 'colgroup', 'rowgroup'].includes(cell.scope)) target.scope = cell.scope;
+			if (translated) {
+				target.appendChild(placeholder());
+				sentences.push({ orig: cell.html || '', text: null, tranEl: target });
+			} else {
+				target.appendChild(sanitizeFragment(cell.html || ''));
+			}
+			tr.appendChild(target);
+		}
+		rowParent.appendChild(tr);
+	});
+	return table;
+}
+
+function createStructuredPair(block) {
+	const pair = document.createElement('div');
+	pair.className = `pair pending structured structured-${block.type}`;
+	pair.dataset.block = block.type;
+	const orig = document.createElement('div');
+	orig.className = 'orig';
+	const tran = document.createElement('div');
+	tran.className = 'tran';
+	const sentences = [];
+	if (block.type === 'list') {
+		orig.appendChild(makeList(block, false, sentences));
+		tran.appendChild(makeList(block, true, sentences));
+	} else if (block.type === 'table') {
+		orig.appendChild(makeTable(block, false, sentences));
+		tran.appendChild(makeTable(block, true, sentences));
+	}
+	pair.append(orig, tran);
+	return { pair, orig, tran, sentences };
+}
+
 function renderArticle(data) {
 	document.getElementById('a-title').textContent = data.title;
 	const minutes = Math.max(1, Math.round(data.textLength / 1200));
@@ -84,7 +219,7 @@ function renderArticle(data) {
 		data.byline,
 		data.siteName,
 		`约 ${minutes} 分钟`,
-		data.method === 'fallback' ? '简化提取' : '',
+		data.method === 'webxtract' ? 'WebXtract' : data.method === 'fallback' ? '简化提取' : '',
 	].filter(Boolean);
 	document.getElementById('a-meta').textContent = bits.join(' · ');
 
@@ -93,16 +228,20 @@ function renderArticle(data) {
 		if (block.type === 'img') {
 			const figure = document.createElement('figure');
 			figure.className = 'blk-img';
-			const img = document.createElement('img');
-			img.src = block.src;
-			img.loading = 'lazy';
-			figure.appendChild(img);
+			const src = readerSafeUrl(block.src);
+			if (src) {
+				const img = document.createElement('img');
+				img.src = src;
+				img.alt = block.alt || '';
+				img.loading = 'lazy';
+				figure.appendChild(img);
+			}
 			if (block.alt) {
 				const cap = document.createElement('figcaption');
 				cap.textContent = block.alt;
 				figure.appendChild(cap);
 			}
-			frag.appendChild(figure);
+			if (figure.childNodes.length) frag.appendChild(figure);
 			continue;
 		}
 
@@ -110,8 +249,35 @@ function renderArticle(data) {
 		if (block.type === 'pre') {
 			const pre = document.createElement('pre');
 			pre.className = 'blk-pre';
-			pre.appendChild(sanitizeFragment(block.html));
+			if (block.code) {
+				const code = document.createElement('code');
+				code.appendChild(sanitizeFragment(block.html));
+				pre.appendChild(code);
+			} else {
+				pre.appendChild(sanitizeFragment(block.html));
+			}
 			frag.appendChild(pre);
+			continue;
+		}
+
+		// 结构化列表/表格：保留语义容器，并逐项或逐单元格进入翻译队列。
+		if (block.type === 'list' || block.type === 'table') {
+			const structured = createStructuredPair(block);
+			if (!structured.sentences.length) continue;
+			frag.appendChild(structured.pair);
+			const pairItem = {
+				block,
+				el: structured.pair,
+				sentences: structured.sentences,
+				tranEl: structured.tran,
+				origEl: structured.orig,
+				joinedDirty: false,
+				structured: true,
+			};
+			state.pairs.push(pairItem);
+			pairByEl.set(structured.pair, pairItem);
+			pairByOrigEl.set(structured.orig, pairItem);
+			state.total += structured.sentences.length;
 			continue;
 		}
 
@@ -120,8 +286,7 @@ function renderArticle(data) {
 		if (blockLang === 'ja' || blockLang === 'ko') {
 			const pair = document.createElement('div');
 			pair.className = 'pair single';
-			const orig = document.createElement('div');
-			orig.className = 'orig';
+			const orig = semanticContainer(block, 'orig');
 			orig.appendChild(sanitizeFragment(block.html));
 			pair.appendChild(orig);
 			frag.appendChild(pair);
@@ -138,13 +303,11 @@ function renderArticle(data) {
 		pair.className = 'pair pending';
 		pair.dataset.block = block.type;
 
-		const orig = document.createElement('div');
-		orig.className = 'orig';
+		const orig = semanticContainer(block, 'orig');
 		orig.appendChild(sanitizeFragment(block.html));
 		pair.appendChild(orig);
 
-		const tran = document.createElement('div');
-		tran.className = 'tran';
+		const tran = semanticContainer(block, 'tran');
 		const ph = document.createElement('span');
 		ph.className = 'ph';
 		ph.textContent = '…';
@@ -156,11 +319,9 @@ function renderArticle(data) {
 		for (const s of sentences) {
 			const row = document.createElement('div');
 			row.className = 's-row';
-			const sOrig = document.createElement('div');
-			sOrig.className = 's-orig';
+			const sOrig = semanticContainer(block, 's-orig');
 			sOrig.appendChild(sanitizeFragment(s.orig));
-			const sTran = document.createElement('div');
-			sTran.className = 's-tran';
+			const sTran = semanticContainer(block, 's-tran');
 			const sPh = document.createElement('span');
 			sPh.className = 'ph';
 			sPh.textContent = '…';
@@ -195,6 +356,12 @@ function updateProgress() {
 function refreshJoined(pairItem) {
 	const texts = pairItem.sentences.map((s) => s.text);
 	if (texts.some((t) => t === null)) return;
+	// 结构化块已经按 li/td 写入译文，不能像普通段落一样拼成一段。
+	if (pairItem.structured) {
+		pairItem.el.classList.remove('pending');
+		pairItem.joinedDirty = false;
+		return;
+	}
 	if (document.body.dataset.style === 'sentence') {
 		pairItem.joinedDirty = true;
 		return;
@@ -543,7 +710,7 @@ function toMarkdown() {
 	for (const p of state.pairs) {
 		if (document.body.dataset.style === 'sentence' || p.sentences.every((s) => s.text !== null)) {
 			for (const s of p.sentences) {
-				const origText = s.tranEl.parentElement.querySelector('.s-orig').textContent.trim();
+				const origText = plainTextOf(s.orig).trim();
 				const tranText = (s.text ?? '').trim();
 				lines.push(origText, '', tranText ? `> ${tranText}` : '', '');
 			}
